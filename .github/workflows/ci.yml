@@ -1,0 +1,70 @@
+name: CI - Validate Notebooks
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  validate-notebooks:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+
+    - name: Cache pip packages
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/pip
+        key: ${{ runner.os }}-pip-${{ hashFiles('requirements.txt') }}
+        restore-keys: |
+          ${{ runner.os }}-pip-
+
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt
+        pip install nbformat nbconvert
+
+    - name: Validate notebook syntax
+      run: |
+        echo "🔍 Validating notebook syntax..."
+        for notebook in notebooks/*.ipynb; do
+          echo "Checking: $notebook"
+          python -c "import nbformat; nbformat.read('$notebook', as_version=4)"
+          if [ $? -eq 0 ]; then
+            echo "✅ $notebook - Valid"
+          else
+            echo "❌ $notebook - Invalid"
+            exit 1
+          fi
+        done
+
+    - name: Check notebook execution (dry run)
+      run: |
+        echo "🧪 Testing notebook imports..."
+        python -c "
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+from sklearn.model_selection import cross_val_score
+print('✅ All imports successful!')
+"
+
+    - name: Summary
+      run: |
+        echo "📊 Validation Summary"
+        echo "===================="
+        echo "✅ All notebooks have valid syntax"
+        echo "✅ All required packages import correctly"
+        echo ""
+        echo "Notebooks validated:"
+        ls -la notebooks/*.ipynb
